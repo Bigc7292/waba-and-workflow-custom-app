@@ -1,0 +1,188 @@
+{
+  "name": "Opt-in Manager",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook/optin",
+        "options": {}
+      },
+      "id": "1",
+      "name": "OpenWA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.event}}",
+              "operation": "equal",
+              "value2": "message.received"
+            }
+          ]
+        }
+      },
+      "id": "2",
+      "name": "Check Message Received",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const text = ($json.body.data.body || '').toLowerCase();\nconst phone = $json.body.data.from;\nconst session = $json.body.session;\n\nconst optInKeywords = ['yes', 'subscribe', 'opt in', 'opt-in', 'join', 'start', 'agree', 'ok', 'sure'];\nconst optOutKeywords = ['stop', 'unsubscribe', 'opt out', 'opt-out', 'remove', 'delete', 'cancel', 'quit', 'no'];\n\nlet action = 'none';\nif (optInKeywords.some(k => text === k || text.startsWith(k + ' ') || text.endsWith(' ' + k))) {\n  action = 'opt_in';\n} else if (optOutKeywords.some(k => text === k || text.startsWith(k + ' ') || text.endsWith(' ' + k))) {\n  action = 'opt_out';\n}\n\nreturn [{ ...$json, phone, session, action, message: text }];"
+      },
+      "id": "3",
+      "name": "Detect Opt-in/out",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.action}}",
+              "operation": "equal",
+              "value2": "opt_in"
+            }
+          ]
+        }
+      },
+      "id": "4",
+      "name": "Is Opt-in?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 150]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.action}}",
+              "operation": "equal",
+              "value2": "opt_out"
+            }
+          ]
+        }
+      },
+      "id": "5",
+      "name": "Is Opt-out?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 450]
+    },
+    {
+      "parameters": {
+        "operation": "updateContact",
+        "session": "={{$json.session}}",
+        "contactId": "={{$json.phone}}",
+        "data": {
+          "isOptedIn": true,
+          "optedInAt": "={{new Date().toISOString()}}",
+          "tags": "={{($json.tags || []).concat(['opted-in']).join(',')}}"
+        }
+      },
+      "id": "6",
+      "name": "Mark Opted In",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1250, 100],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.session}}",
+        "chatId": "={{$json.phone}}",
+        "messageType": "text",
+        "text": "✅ You're now subscribed! You'll receive updates, offers, and important notifications. Reply STOP anytime to unsubscribe.",
+        "options": {}
+      },
+      "id": "7",
+      "name": "Confirm Opt-in",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1500, 100],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "updateContact",
+        "session": "={{$json.session}}",
+        "contactId": "={{$json.phone}}",
+        "data": {
+          "isOptedIn": false,
+          "optedOutAt": "={{new Date().toISOString()}}",
+          "tags": "={{($json.tags || []).filter(t => t !== 'opted-in').join(',')}}"
+        }
+      },
+      "id": "8",
+      "name": "Mark Opted Out",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1250, 400],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.session}}",
+        "chatId": "={{$json.phone}}",
+        "messageType": "text",
+        "text": "👋 You've been unsubscribed. You won't receive any more marketing messages. Reply START to resubscribe anytime.",
+        "options": {}
+      },
+      "id": "9",
+      "name": "Confirm Opt-out",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1500, 400],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "functionCode": "const audit = {\n  phone: $json.phone,\n  action: $json.action,\n  timestamp: new Date().toISOString(),\n  ip: 'whatsapp',\n  userAgent: 'WhatsApp Business API'\n};\n\nreturn [{ ...$json, audit }];"
+      },
+      "id": "10",
+      "name": "Create Audit Log",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1750, 250]
+    },
+    {
+      "parameters": {
+        "url": "http://backend:4000/api/v1/audit/optin",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={{JSON.stringify($json.audit)}}"
+      },
+      "id": "11",
+      "name": "Save Audit Log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2000, 250]
+    }
+  ],
+  "connections": {
+    "OpenWA Webhook": { "main": [[{ "node": "Check Message Received", "type": "main", "index": 0 }]] },
+    "Check Message Received": { "main": [[{ "node": "Detect Opt-in/out", "type": "main", "index": 0 }]] },
+    "Detect Opt-in/out": { "main": [[{ "node": "Is Opt-in?", "type": "main", "index": 0 }, { "node": "Is Opt-out?", "type": "main", "index": 0 }]] },
+    "Is Opt-in?": { "main": [[{ "node": "Mark Opted In", "type": "main", "index": 0 }]] },
+    "Is Opt-out?": { "main": [[{ "node": "Mark Opted Out", "type": "main", "index": 0 }]] },
+    "Mark Opted In": { "main": [[{ "node": "Confirm Opt-in", "type": "main", "index": 0 }]] },
+    "Mark Opted Out": { "main": [[{ "node": "Confirm Opt-out", "type": "main", "index": 0 }]] },
+    "Confirm Opt-in": { "main": [[{ "node": "Create Audit Log", "type": "main", "index": 0 }]] },
+    "Confirm Opt-out": { "main": [[{ "node": "Create Audit Log", "type": "main", "index": 0 }]] },
+    "Create Audit Log": { "main": [[{ "node": "Save Audit Log", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "optin-manager"
+}

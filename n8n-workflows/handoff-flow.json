@@ -1,0 +1,153 @@
+{
+  "name": "Agent Handoff Flow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook/handoff",
+        "options": {}
+      },
+      "id": "1",
+      "name": "OpenWA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.event}}",
+              "operation": "equal",
+              "value2": "message.received"
+            }
+          ]
+        }
+      },
+      "id": "2",
+      "name": "Check Message Received",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const text = ($json.body.data.body || '').toLowerCase();\nconst handoffKeywords = ['agent', 'human', 'person', 'representative', 'support', 'help', 'talk to someone'];\nconst isHandoff = handoffKeywords.some(k => text.includes(k));\n\nreturn [{ ...$json, isHandoff, matchedKeyword: handoffKeywords.find(k => text.includes(k)) }];"
+      },
+      "id": "3",
+      "name": "Check Handoff Keywords",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.isHandoff}}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "4",
+      "name": "Is Handoff Requested?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.body.session}}",
+        "chatId": "={{$json.body.data.from}}",
+        "messageType": "text",
+        "text": "I'll connect you with a human agent. Please hold on while I transfer you...",
+        "options": {}
+      },
+      "id": "5",
+      "name": "Send Transfer Message",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1250, 150],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "updateConversation",
+        "session": "={{$json.body.session}}",
+        "contactId": "={{$json.body.data.from}}",
+        "data": {
+          "status": "PENDING",
+          "assignedTo": "available-agent",
+          "priority": "high",
+          "metadata": { "handoffReason": "={{$json.matchedKeyword}}", "handoffAt": "={{new Date().toISOString()}}" }
+        }
+      },
+      "id": "6",
+      "name": "Update Conversation",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1250, 300],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.body.session}}",
+        "chatId": "={{$json.body.data.from}}",
+        "messageType": "text",
+        "text": "You're now connected with an agent. They'll be with you shortly.",
+        "options": {}
+      },
+      "id": "7",
+      "name": "Confirm Connection",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1500, 150],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={{\"text\": \"🔔 *Handoff Requested*\", \"blocks\": [{\"type\": \"section\", \"text\": {\"type\": \"mrkdwn\", \"text\": \"*Contact:* {{ $json.body.data.from }}\\n*Keyword:* {{ $json.matchedKeyword }}\\n*Message:* {{ $json.body.data.body }}\"}}]}}"
+      },
+      "id": "8",
+      "name": "Notify Agents on Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1500, 300]
+    },
+    {
+      "parameters": {
+        "operation": "tagContact",
+        "session": "={{$json.body.session}}",
+        "contactId": "={{$json.body.data.from}}",
+        "tags": ["handoff-requested", "needs-agent"]
+      },
+      "id": "9",
+      "name": "Tag Contact",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1250, 450],
+      "credentials": { "openwaApi": "openwa-api" }
+    }
+  ],
+  "connections": {
+    "OpenWA Webhook": { "main": [[{ "node": "Check Message Received", "type": "main", "index": 0 }]] },
+    "Check Message Received": { "main": [[{ "node": "Check Handoff Keywords", "type": "main", "index": 0 }]] },
+    "Check Handoff Keywords": { "main": [[{ "node": "Is Handoff Requested?", "type": "main", "index": 0 }]] },
+    "Is Handoff Requested?": { "main": [[{ "node": "Send Transfer Message", "type": "main", "index": 0 }]] },
+    "Send Transfer Message": { "main": [[{ "node": "Update Conversation", "type": "main", "index": 0 }, { "node": "Tag Contact", "type": "main", "index": 0 }]] },
+    "Update Conversation": { "main": [[{ "node": "Confirm Connection", "type": "main", "index": 0 }]] },
+    "Confirm Connection": { "main": [[{ "node": "Notify Agents on Slack", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "handoff-flow"
+}

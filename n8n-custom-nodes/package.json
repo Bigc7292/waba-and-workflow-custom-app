@@ -1,0 +1,60 @@
+{
+  "name": "n8n-nodes-openwa",
+  "version": "1.0.0",
+  "description": "OpenWA WhatsApp Automation nodes for n8n",
+  "license": "MIT",
+  "homepage": "https://github.com/open-wa/wa-automate-nodejs",
+  "author": {
+    "name": "OpenWA Community",
+    "email": "openwa@googlegroups.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/open-wa/wa-automate-nodejs.git"
+  },
+  "keywords": [
+    "n8n-community-node-package",
+    "openwa",
+    "whatsapp",
+    "wa-automate",
+    "whatsapp-automation"
+  ],
+  "scripts": {
+    "build": "npx tsc && npx esbuild nodes/**/*.node.ts --bundle --platform=node --target=node18 --outdir=dist --external:n8n-workflow --format=cjs",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "eslint nodes --ext .ts",
+    "lint:fix": "eslint nodes --ext .ts --fix",
+    "prepublishOnly": "npm run build"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/OpenWAApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/OpenWA/OpenWATrigger.node.js",
+      "dist/nodes/OpenWA/OpenWASendMessage.node.js",
+      "dist/nodes/OpenWA/OpenWASession.node.js",
+      "dist/nodes/OpenWA/OpenWAContact.node.js",
+      "dist/nodes/OpenWA/OpenWAChat.node.js",
+      "dist/nodes/OpenWA/OpenWAMedia.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "esbuild": "^0.19.0",
+    "eslint": "^8.56.0",
+    "n8n-workflow": "^1.0.0",
+    "typescript": "^5.3.0"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}

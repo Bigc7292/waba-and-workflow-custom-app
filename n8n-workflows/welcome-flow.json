@@ -1,0 +1,167 @@
+{
+  "name": "Welcome Flow - New Contact",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook/welcome",
+        "options": {}
+      },
+      "id": "1",
+      "name": "OpenWA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.event}}",
+              "operation": "equal",
+              "value2": "message.received"
+            }
+          ]
+        }
+      },
+      "id": "2",
+      "name": "Check Message Received",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.data.isGroup}}",
+              "operation": "equal",
+              "value2": "false"
+            }
+          ]
+        }
+      },
+      "id": "3",
+      "name": "Check Not Group",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [750, 200]
+    },
+    {
+      "parameters": {
+        "functionCode": "const contactPhone = $json.body.data.from;\nconst contacts = await $workflow.staticData.get('contacts') || {};\n\nif (!contacts[contactPhone]) {\n  contacts[contactPhone] = { firstSeen: new Date().toISOString(), messageCount: 1 };\n  await $workflow.staticData.set('contacts', contacts);\n  return [{ ...$json, isNewContact: true }];\n}\n\ncontacts[contactPhone].messageCount++;\nawait $workflow.staticData.set('contacts', contacts);\nreturn [{ ...$json, isNewContact: false }];"
+      },
+      "id": "4",
+      "name": "Check New Contact",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1000, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.isNewContact}}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "5",
+      "name": "Is New Contact?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.body.session}}",
+        "chatId": "={{$json.body.data.from}}",
+        "messageType": "text",
+        "text": "Welcome! Thanks for reaching out. How can we help you today? 👋",
+        "options": {}
+      },
+      "id": "6",
+      "name": "Send Welcome Message",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1500, 100],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.body.session}}",
+        "chatId": "={{$json.body.data.from}}",
+        "messageType": "text",
+        "text": "We typically respond within a few minutes. Let us know what you're looking for!",
+        "options": {}
+      },
+      "id": "7",
+      "name": "Send Follow-up",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1500, 300],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "updateContact",
+        "session": "={{$json.body.session}}",
+        "contactId": "={{$json.body.data.from}}",
+        "data": {
+          "tags": ["new-lead", "welcome-sent"],
+          "lifecycleStage": "NEW"
+        }
+      },
+      "id": "8",
+      "name": "Tag Contact",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1750, 100],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "functionCode": "const leadData = {\n  phone: $json.body.data.from,\n  name: $json.body.data.notifyName || $json.body.data.pushName || 'Unknown',\n  source: 'whatsapp',\n  timestamp: new Date().toISOString()\n};\n\nreturn [{ lead: leadData }];"
+      },
+      "id": "9",
+      "name": "Format Lead Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1750, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={{\"text\": \"🎉 New WhatsApp Lead!\", \"blocks\": [{\"type\": \"section\", \"text\": {\"type\": \"mrkdwn\", \"text\": \"*Phone:* {{ $json.lead.phone }}\\n*Name:* {{ $json.lead.name }}\\n*Source:* {{ $json.lead.source }}\"}}]}}"
+      },
+      "id": "10",
+      "name": "Notify Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2000, 300]
+    }
+  ],
+  "connections": {
+    "OpenWA Webhook": { "main": [[{ "node": "Check Message Received", "type": "main", "index": 0 }]] },
+    "Check Message Received": { "main": [[{ "node": "Check Not Group", "type": "main", "index": 0 }]] },
+    "Check Not Group": { "main": [[{ "node": "Check New Contact", "type": "main", "index": 0 }]] },
+    "Check New Contact": { "main": [[{ "node": "Is New Contact?", "type": "main", "index": 0 }]] },
+    "Is New Contact?": { "main": [[{ "node": "Send Welcome Message", "type": "main", "index": 0 }, { "node": "Send Follow-up", "type": "main", "index": 0 }]] },
+    "Send Welcome Message": { "main": [[{ "node": "Tag Contact", "type": "main", "index": 0 }]] },
+    "Send Follow-up": { "main": [[{ "node": "Tag Contact", "type": "main", "index": 0 }]] },
+    "Tag Contact": { "main": [[{ "node": "Format Lead Data", "type": "main", "index": 0 }]] },
+    "Format Lead Data": { "main": [[{ "node": "Notify Slack", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "welcome-flow"
+}

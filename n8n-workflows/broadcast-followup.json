@@ -1,0 +1,143 @@
+{
+  "name": "Broadcast Follow-up Flow",
+  "nodes": [
+    {
+      "parameters": {
+        "cronExpression": "0 9 * * 1",
+        "timezone": "UTC"
+      },
+      "id": "1",
+      "name": "Weekly Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const broadcasts = [\n  { id: 'b1', name: 'Product Launch', templateId: 'tpl_123', segment: 'customers' },\n  { id: 'b2', name: 'Feature Update', templateId: 'tpl_456', segment: 'active' }\n];\n\nreturn broadcasts.map(b => ({ json: b }));"
+      },
+      "id": "2",
+      "name": "Get Scheduled Broadcasts",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "operation": "sendTemplate",
+        "session": "main",
+        "chatId": "={{$json[\"contact\"][\"phoneNumber\"]}}",
+        "templateName": "={{$json[\"templateId\"]}}",
+        "languageCode": "en",
+        "components": []
+      },
+      "id": "3",
+      "name": "Send Broadcast",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [750, 200],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "cronExpression": "0 9 * * 4",
+        "timezone": "UTC"
+      },
+      "id": "4",
+      "name": "Follow-up Trigger (3 days later)",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 600]
+    },
+    {
+      "parameters": {
+        "functionCode": "const sentBroadcasts = $json[\"sent\"] || [];\nreturn sentBroadcasts.map(b => ({ json: { broadcastId: b.id, templateId: b.followUpTemplateId } }));"
+      },
+      "id": "5",
+      "name": "Get Follow-up Broadcasts",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [500, 600]
+    },
+    {
+      "parameters": {
+        "operation": "sendTemplate",
+        "session": "main",
+        "chatId": "={{$json[\"contact\"][\"phoneNumber\"]}}",
+        "templateName": "={{$json[\"followUpTemplateId\"]}}",
+        "languageCode": "en"
+      },
+      "id": "6",
+      "name": "Send Follow-up",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [750, 500],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "functionCode": "const delivered = $json[\"delivered\"] || [];\nreturn delivered.map(d => ({ json: { contactId: d.contactId, broadcastId: d.broadcastId, read: d.read } }));"
+      },
+      "id": "7",
+      "name": "Check Read Status",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [500, 800]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{$json[\"read\"]}}", "operation": "equal", "value2": false }]
+        }
+      },
+      "id": "8",
+      "name": "Not Read?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [750, 700]
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "main",
+        "chatId": "={{$json[\"contactId\"]}}",
+        "messageType": "text",
+        "text": "Just following up on our previous message! Let us know if you have any questions.",
+        "options": {}
+      },
+      "id": "9",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1000, 600],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "main",
+        "chatId": "={{$json[\"contactId\"]}}",
+        "messageType": "text",
+        "text": "Thanks for reading our update! Would you like to schedule a quick call to discuss? Reply 'yes' and we'll set it up.",
+        "options": {}
+      },
+      "id": "10",
+      "name": "Send CTA to Readers",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1000, 800],
+      "credentials": { "openwaApi": "openwa-api" }
+    }
+  ],
+  "connections": {
+    "Weekly Trigger": { "main": [[{ "node": "Get Scheduled Broadcasts", "type": "main", "index": 0 }]] },
+    "Get Scheduled Broadcasts": { "main": [[{ "node": "Send Broadcast", "type": "main", "index": 0 }]] },
+    "Follow-up Trigger (3 days later)": { "main": [[{ "node": "Get Follow-up Broadcasts", "type": "main", "index": 0 }]] },
+    "Get Follow-up Broadcasts": { "main": [[{ "node": "Send Follow-up", "type": "main", "index": 0 }]] },
+    "Check Read Status": { "main": [[{ "node": "Not Read?", "type": "main", "index": 0 }]] },
+    "Not Read?": { "main": [[{ "node": "Send Reminder", "type": "main", "index": 0 }], [{ "node": "Send CTA to Readers", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": {},
+  "id": "broadcast-followup"
+}

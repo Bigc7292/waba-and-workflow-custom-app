@@ -1,0 +1,185 @@
+{
+  "name": "FAQ Bot with Knowledge Base",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook/faq",
+        "options": {}
+      },
+      "id": "1",
+      "name": "OpenWA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.event}}",
+              "operation": "equal",
+              "value2": "message.received"
+            }
+          ]
+        }
+      },
+      "id": "2",
+      "name": "Check Message Received",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const text = ($json.body.data.body || '').toLowerCase();\nconst faqKeywords = ['how', 'what', 'when', 'where', 'why', 'price', 'cost', 'plan', 'feature', 'support', 'help', 'faq', 'question'];\nconst isQuestion = text.endsWith('?') || faqKeywords.some(k => text.includes(k));\n\nreturn [{ ...$json, isQuestion, questionText: $json.body.data.body }];"
+      },
+      "id": "3",
+      "name": "Check Is Question",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.isQuestion}}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "4",
+      "name": "Is FAQ Question?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const query = $json.questionText;\n// In production, this would query a vector database\n// For now, return mock KB results\nconst kb = [\n  { question: 'What are your pricing plans?', answer: 'We offer Starter ($29/mo), Pro ($79/mo), and Enterprise (custom). All include unlimited messages and AI automation.', keywords: ['price', 'cost', 'plan', 'pricing'] },\n  { question: 'How do I set up WhatsApp?', answer: 'Scan the QR code in your dashboard or use phone pairing. Takes 2 minutes. See: help.respond.io/setup', keywords: ['setup', 'whatsapp', 'qr', 'pair'] },\n  { question: 'Can I send broadcasts?', answer: 'Yes! Create segments, design templates, and schedule broadcasts. Requires opted-in contacts.', keywords: ['broadcast', 'bulk', 'mass', 'campaign'] },\n  { question: 'Is there an API?', answer: 'Yes, we have a REST API and webhooks. Docs at api.respond.io. Rate limit: 100 req/min.', keywords: ['api', 'webhook', 'integration', 'developer'] },\n  { question: 'How does AI automation work?', answer: 'Create workflows in n8n with OpenWA triggers. Use LLM nodes for classification, responses, and routing.', keywords: ['ai', 'automation', 'workflow', 'n8n', 'llm'] }\n];\n\nconst matches = kb.filter(item => \n  item.keywords.some(k => query.toLowerCase().includes(k))\n).slice(0, 3);\n\nreturn [{ ...$json, kbMatches: matches }];"
+      },
+      "id": "5",
+      "name": "Search Knowledge Base",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json.kbMatches.length}}",
+              "operation": "greaterThan",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "6",
+      "name": "Has KB Matches?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1500, 200]
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.body.session}}",
+        "chatId": "={{$json.body.data.from}}",
+        "messageType": "text",
+        "text": "={{ $json.kbMatches.map(m => `*${m.question}*\\n${m.answer}`).join('\\n\\n---\\n\\n') }}\n\n*Was this helpful? Reply 'yes' or 'no'*",
+        "options": {}
+      },
+      "id": "7",
+      "name": "Send KB Answer",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1750, 100],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.body.session}}",
+        "chatId": "={{$json.body.data.from}}",
+        "messageType": "buttons",
+        "text": "I couldn't find an exact answer. Let me connect you with our support team or you can browse our help center.",
+        "buttons": [
+          { "id": "help_center", "title": "📚 Help Center" },
+          { "id": "talk_agent", "title": "💬 Talk to Agent" },
+          { "id": "create_ticket", "title": "🎫 Create Ticket" }
+        ],
+        "footer": "FAQ Bot"
+      },
+      "id": "8",
+      "name": "Send Fallback Buttons",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1750, 300],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "functionCode": "const feedback = $json.body.data.body.toLowerCase();\nif (feedback.includes('yes') || feedback.includes('helpful') || feedback.includes('thanks')) {\n  return [{ ...$json, feedback: 'positive' }];\n} else if (feedback.includes('no') || feedback.includes('not helpful') || feedback.includes('wrong')) {\n  return [{ ...$json, feedback: 'negative' }];\n}\nreturn [{ ...$json, feedback: 'none' }];"
+      },
+      "id": "9",
+      "name": "Process Feedback",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1750, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.feedback}}",
+              "operation": "equal",
+              "value2": "negative"
+            }
+          ]
+        }
+      },
+      "id": "10",
+      "name": "Negative Feedback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2000, 500]
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.body.session}}",
+        "chatId": "={{$json.body.data.from}}",
+        "messageType": "text",
+        "text": "Sorry that wasn't helpful! I'll escalate this to our team. An agent will reach out shortly.",
+        "options": {}
+      },
+      "id": "11",
+      "name": "Escalate to Agent",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [2250, 450],
+      "credentials": { "openwaApi": "openwa-api" }
+    }
+  ],
+  "connections": {
+    "OpenWA Webhook": { "main": [[{ "node": "Check Message Received", "type": "main", "index": 0 }]] },
+    "Check Message Received": { "main": [[{ "node": "Check Is Question", "type": "main", "index": 0 }]] },
+    "Check Is Question": { "main": [[{ "node": "Is FAQ Question?", "type": "main", "index": 0 }]] },
+    "Is FAQ Question?": { "main": [[{ "node": "Search Knowledge Base", "type": "main", "index": 0 }]] },
+    "Search Knowledge Base": { "main": [[{ "node": "Has KB Matches?", "type": "main", "index": 0 }]] },
+    "Has KB Matches?": { "main": [[{ "node": "Send KB Answer", "type": "main", "index": 0 }], [{ "node": "Send Fallback Buttons", "type": "main", "index": 0 }]] },
+    "Send KB Answer": { "main": [[{ "node": "Process Feedback", "type": "main", "index": 0 }]] },
+    "Process Feedback": { "main": [[{ "node": "Negative Feedback?", "type": "main", "index": 0 }]] },
+    "Negative Feedback?": { "main": [[{ "node": "Escalate to Agent", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "faq-bot"
+}

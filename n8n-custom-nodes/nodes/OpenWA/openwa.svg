@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="openwaGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#25D366;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#128C7E;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="48" fill="url(#openwaGradient)"/>
+  <path d="M128 48C172.418 48 208 83.5817 208 128C208 172.418 172.418 208 128 208C83.5817 208 48 172.418 48 128C48 83.5817 83.5817 48 128 48Z" fill="none" stroke="white" stroke-width="8"/>
+  <path d="M128 72C158.912 72 184 97.0891 184 128C184 158.911 158.912 184 128 184C97.0891 184 72 158.911 72 128C72 97.0891 97.0891 72 128 72Z" fill="white"/>
+  <path d="M128 100C112.738 100 100 112.738 100 128C100 143.262 112.738 156 128 156C143.262 156 156 143.262 156 128C156 112.738 143.262 100 128 100Z" fill="#25D366"/>
+  <path d="M168 168C158.716 168 151 160.284 151 151C151 141.716 158.716 134 168 134C177.284 134 185 141.716 185 151C185 160.284 177.284 168 168 168Z" fill="#25D366"/>
+  <circle cx="128" cy="128" r="8" fill="white"/>
+</svg>

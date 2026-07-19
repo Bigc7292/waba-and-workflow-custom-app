@@ -1,0 +1,205 @@
+{
+  "name": "Lead Qualification Flow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook/lead-qualification",
+        "options": {}
+      },
+      "id": "1",
+      "name": "OpenWA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.event}}",
+              "operation": "equal",
+              "value2": "message.received"
+            }
+          ]
+        }
+      },
+      "id": "2",
+      "name": "Check Message Received",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const message = $json.body.data.body.toLowerCase();\nconst phone = $json.body.data.from;\nconst session = $json.body.session;\n\n// Simple keyword-based scoring\nconst keywords = {\n  pricing: ['price', 'cost', 'pricing', 'plan', 'package', 'budget'],\n  urgency: ['urgent', 'asap', 'immediately', 'today', 'now'],\n  company_size: ['team', 'company', 'employees', 'staff', 'enterprise'],\n  decision_maker: ['decide', 'approve', 'manager', 'director', 'ceo', 'owner'],\n  interest: ['interested', 'demo', 'trial', 'test', 'evaluate', 'compare']\n};\n\nlet score = 0;\nconst matched = [];\n\nObject.entries(keywords).forEach(([category, words]) => {\n  words.forEach(word => {\n    if (message.includes(word)) {\n      score += category === 'urgency' ? 20 : category === 'decision_maker' ? 15 : 10;\n      matched.push({ category, word });\n    }\n  });\n});\n\n// Check for phone number pattern (potential business)\nif (phone.startsWith('+1') && phone.length === 12) score += 5;\n\nreturn [{ ...$json, leadScore: Math.min(score, 100), matchedKeywords: matched, phone, session }];"
+      },
+      "id": "3",
+      "name": "Calculate Lead Score",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json.leadScore}}",
+              "operation": "largerEqual",
+              "value2": 50
+            }
+          ]
+        }
+      },
+      "id": "4",
+      "name": "High Score Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ ...$json, priority: 'HIGH', action: 'immediate_handoff' }];"
+      },
+      "id": "5",
+      "name": "High Priority",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1250, 150]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json.leadScore}}",
+              "operation": "largerEqual",
+              "value2": 25
+            }
+          ]
+        }
+      },
+      "id": "6",
+      "name": "Medium Score?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 450]
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ ...$json, priority: 'MEDIUM', action: 'schedule_demo' }];"
+      },
+      "id": "7",
+      "name": "Medium Priority",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1250, 450]
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ ...$json, priority: 'LOW', action: 'nurture_sequence' }];"
+      },
+      "id": "8",
+      "name": "Low Priority",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1250, 600]
+    },
+    {
+      "parameters": {
+        "operation": "updateContact",
+        "session": "={{$json.session}}",
+        "contactId": "={{$json.phone}}",
+        "data": {
+          "tags": "={{$json.matchedKeywords.map(k => k.category).join(',')}}",
+          "customFields": { "leadScore": "={{$json.leadScore}}", "leadPriority": "={{$json.priority}}" }
+        }
+      },
+      "id": "9",
+      "name": "Update Contact Tags",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1500, 300],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.session}}",
+        "chatId": "={{$json.phone}}",
+        "messageType": "text",
+        "text": "Thanks for your interest! I can see you're asking about {{ $json.matchedKeywords.map(k => k.category).join(', ') }}. Let me connect you with a specialist who can help with pricing and demos. What's the best time for a quick call?",
+        "options": {}
+      },
+      "id": "10",
+      "name": "Send Handoff Message",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1750, 150],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.session}}",
+        "chatId": "={{$json.phone}}",
+        "messageType": "text",
+        "text": "Great questions! To help me understand your needs better, could you share:\n1. Team size?\n2. Current solution?\n3. Timeline for decision?\n\nI'll then schedule a personalized demo.",
+        "options": {}
+      },
+      "id": "11",
+      "name": "Send Qualification Questions",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1750, 450],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "session": "={{$json.session}}",
+        "chatId": "={{$json.phone}}",
+        "messageType": "text",
+        "text": "Thanks for reaching out! We have some great resources at help.respond.io. Would you like me to send you our pricing guide or feature comparison?",
+        "options": {}
+      },
+      "id": "12",
+      "name": "Send Nurture Message",
+      "type": "n8n-nodes-base.openwa",
+      "typeVersion": 1,
+      "position": [1750, 600],
+      "credentials": { "openwaApi": "openwa-api" }
+    },
+    {
+      "parameters": {
+        "url": "http://backend:4000/api/v1/integrations/slack",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={\n  \"text\": \"🔥 *New Hot Lead!*\\n*Phone:* {{ $json.phone }}\\n*Score:* {{ $json.leadScore }}/100\\n*Priority:* {{ $json.priority }}\\n*Keywords:* {{ $json.matchedKeywords.map(k => k.word).join(', ') }}\"\n}"
+      },
+      "id": "13",
+      "name": "Notify Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1500, 150]
+    }
+  ],
+  "connections": {
+    "OpenWA Webhook": { "main": [[{ "node": "Check Message Received", "type": "main", "index": 0 }]] },
+    "Check Message Received": { "main": [[{ "node": "Calculate Lead Score", "type": "main", "index": 0 }]] },
+    "Calculate Lead Score": { "main": [[{ "node": "High Score Lead?", "type": "main", "index": 0 }]] },
+    "High Score Lead?": { "main": [[{ "node": "High Priority", "type": "main", "index": 0 }], [{ "node": "Medium Score?", "type": "main", "index": 0 }]] },
+    "Medium Score?": { "main": [[{ "node": "Medium Priority", "type": "main", "index": 0 }], [{ "node": "Low Priority", "type": "main", "index": 0 }]] },
+    "High Priority": { "main": [[{ "node": "Update Contact Tags", "type": "main", "index": 0 }]] },
+    "Medium Priority": { "main": [[{ "node": "Update Contact Tags", "type": "main", "index": 0 }]] },
+    "Low Priority": { "main": [[{ "node": "Update Contact Tags", "type": "main", "index": 0 }]] },
+    "Update Contact Tags": { "main": [[{ "node": "Send Handoff Message", "type": "main", "index": 0 }, { "node": "Send Qualification Questions", "type": "main", "index": 0 }, { "node": "Send Nurture Message", "type": "main", "index": 0 }]] },
+    "Send Handoff Message": { "main": [[{ "node": "Notify Slack", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "lead-qualification"
+}
